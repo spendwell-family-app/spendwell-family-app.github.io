@@ -1892,7 +1892,7 @@ dialog[open] {
   margin-block: 22px;
 }
 .entry-options .btn,
-.entry-copy .linkbtn {
+.entry-account-actions .btn {
   min-height: 44px;
   font-size: 0.95rem;
 }
@@ -1902,8 +1902,17 @@ dialog[open] {
   line-height: 1.5;
   margin-top: 5px;
 }
-.entry-copy .linkbtn + .linkbtn {
-  margin-left: 12px;
+.entry-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.entry-account-actions .btn {
+  padding: 11px 16px;
+}
+.entry-account-actions .btn:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
 }
 @media (max-width: 640px) {
   .entry {

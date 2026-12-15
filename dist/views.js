@@ -101,8 +101,10 @@ export function householdSetup(s) {
         <div>${button("Join shared household", "join", "people")}<p>Open the shared ledger from Google Drive using your invited account.</p></div>
       </div>
       <p class="entry-hint">${esc(s.profile.email)}</p>
-      ${button(s.connected ? "Switch Google account" : "Reconnect Google", "connect", "", "linkbtn")}
-      ${button("Sign out", "signout", "", "linkbtn")}
+      <div class="entry-account-actions">
+        ${button(s.connected ? "Switch Google account" : "Reconnect Google", "connect", "", "btn")}
+        ${button("Sign out", "signout", "", "btn")}
+      </div>
     </section>
     <div class="entry-art" aria-hidden="true"><img src="./assets/money.svg" alt=""></div>
   </main>`;
