@@ -1034,7 +1034,10 @@ tr:last-child td {
   line-height: 1.6;
   margin-top: 3px;
 }
+.person-row { flex-wrap: wrap; }
 .person-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 11px;

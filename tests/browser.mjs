@@ -234,6 +234,17 @@ try {
     ),
     "rgb(34, 29, 46)",
   );
+  await click('.sidebar [data-page="members"]');
+  await until('!!document.querySelector(".person-row")');
+  await click('[data-act="invite"]');
+  await fill('[name="email"]', "bob@example.com");
+  await click("dialog [type=submit]");
+  await until('!!document.querySelector("[data-act=removeMember]")');
+  await screen(320, 720, "members-narrow");
+  await click('[data-act="removeMember"]');
+  await click("dialog [type=submit]");
+  await until('document.querySelectorAll(".person-row").length === 1 && !document.querySelector("dialog").open');
+  await click('.sidebar [data-page="overview"]');
   await screen(1440, 1000, "desktop-dark");
   await screen(390, 844, "mobile");
   await screen(320, 720, "dashboard-dark-narrow");
@@ -267,15 +278,20 @@ try {
     downloadThroughput: 0,
     uploadThroughput: 0,
   });
+  const cloudSnapshot = await js("JSON.stringify([...googleMock.sheets])");
+  await js('localStorage.setItem("spendwell:/dist/:profile", JSON.stringify({id:"alice"}))');
   await cmd("Page.reload");
   await until('document.documentElement.dataset.theme === "dark"');
-  await until('document.body.innerText.includes("Browser test coffee")');
+  await until('!!document.querySelector(".google-login")');
+  assert.equal(await js('document.body.innerText.includes("Browser test coffee")'), false);
   await cmd("Network.emulateNetworkConditions", {
     offline: false,
     latency: 0,
     downloadThroughput: -1,
     uploadThroughput: -1,
   });
+  await js(`for (const [id,file] of ${cloudSnapshot}) googleMock.sheets.set(id,file)`);
+  await click(".google-login");
   await until('document.body.innerText.includes("Browser test coffee")');
   await js(
     "const group=document.querySelector('#breakdown-mode');group.value='member';group.dispatchEvent(new Event('change',{bubbles:true}))",

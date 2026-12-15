@@ -70,7 +70,7 @@ export function mockGoogle() {
       capabilities: { canEdit: file.users.includes(user) },
     });
     if (p === "/v1/userinfo")
-      return ok({ sub: user, name: user, email: user + "@example.com" });
+      return ok({ sub: user, name: user, email: user + "@example.com", email_verified: true });
     if (p === "/drive/v3/files" && opts.method === "POST") {
       const body = JSON.parse(opts.body),
         id = "household-" + ++n;
@@ -94,6 +94,11 @@ export function mockGoogle() {
       const file = sheets.get(p.split("/")[4]);
       if (!file?.users.includes(user))
         return ok({ error: { message: "Access revoked" } }, 403);
+      if (opts.method === "DELETE" && p.includes("/permissions/")) {
+        if (user !== file.owner) return ok({}, 403);
+        file.users = file.users.filter((id) => id !== p.split("/").at(-1));
+        return new Response(null, { status: 204 });
+      }
       if (p.endsWith("/permissions") && opts.method === "POST") {
         const email = JSON.parse(opts.body).emailAddress;
         file.users.push(email.split("@")[0]);
@@ -102,7 +107,7 @@ export function mockGoogle() {
       if (p.endsWith("/permissions"))
         return ok({
           permissions: file.users.map((id) => ({
-            type: "user",
+            id, type: "user",
             displayName: id,
             emailAddress: id + "@example.com",
             role: id === file.owner ? "owner" : "writer",

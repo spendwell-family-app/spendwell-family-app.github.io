@@ -51,7 +51,7 @@ const s = {
   breakdown: "category",
   pg: 0,
   filters: cleanFilters(),
-  profile: read("profile", null),
+  profile: null,
   home: null,
   homes: [],
   rows: [],
@@ -225,6 +225,7 @@ async function loadAccount(profile) {
   s.budgets = [];
   s.people = [];
   s.ledger = null;
+  draft = null;
   if (!profile) {
     await openHome(null);
     return;
@@ -237,8 +238,7 @@ async function loadAccount(profile) {
     homes = await ledger.listHouseholds();
   } catch (error) {
     if (stamp !== scope) return;
-    s.syncError = error.message;
-    render();
+    await lockAccount();
     throw error;
   }
   if (stamp !== scope) return;
@@ -308,6 +308,10 @@ async function syncNow(manual = false) {
     if (manual) notify("Household is up to date.");
   } catch (error) {
     if (ticket === scope) {
+      if ([403, 404].includes(error.status) || !getGoogleSession()) {
+        await lockAccount("Google couldn’t confirm access. Sign in again or contact the owner.");
+        return;
+      }
       s.syncError = error.message;
       retryAfter = Date.now() + 60000;
       if (manual) showError(error);
@@ -362,6 +366,23 @@ function showHomes() {
     `<div class="picker-list">${homes}</div><div class="buttons-stack">${button("Create household", "create", "plus", "btn primary")}${button("Join shared household", "join", "people")}</div>`,
   );
 }
+async function lockAccount(message, broadcast = false) {
+  if (broadcast && s.profile)
+    channel?.postMessage({ signout: s.profile.id });
+  signOutGoogle();
+  close();
+  inner.replaceChildren();
+  saveHandler = null;
+  await loadAccount(null);
+  if (message) notify(message);
+}
+function checkExpiry() {
+  if (s.profile && !getGoogleSession()) {
+    void lockAccount("Session ended. Sign in to resume syncing.");
+    return true;
+  }
+  return false;
+}
 async function connect(after) {
   if (!GOOGLE_CLIENT_ID) {
     modal(
@@ -373,7 +394,7 @@ async function connect(after) {
   // Only user gestures invoke the Google popup. The library is preloaded after boot.
   const profile = await signInGoogle(GOOGLE_CLIENT_ID);
   if (dialog.open) close();
-  remember("profile", profile);
+  root.innerHTML = '<main class="loading"><h1>Checking household access…</h1></main>';
   await loadAccount(profile);
   if (after === "create") createForm();
   else if (after === "join") await joinHome();
@@ -807,10 +828,7 @@ async function act(action) {
         `<p class="info">Your device keeps its local cache${s.pending ? ", including changes waiting to sync" : ""}. Sign back in with the same Google account to continue.</p>` +
           form("", "Sign out"),
         async () => {
-          signOutGoogle();
-          remember("profile", null);
-          close();
-          await loadAccount(null);
+          await lockAccount(null, true);
           navigate("overview");
           notify("Signed out.");
         },
@@ -825,10 +843,22 @@ document.addEventListener("click", async (e) => {
   );
   if (!b || b.dataset.filter) return;
   e.preventDefault();
-  if (committing) return;
+  if (committing || checkExpiry()) return;
   try {
     const d = b.dataset;
-    if (d.page) navigate(d.page);
+    if (d.act === "removeMember") {
+      const person = s.people.find((p) => p.id === d.permission);
+      if (!person || person.role === "owner" || s.home.role !== "owner") return;
+      const home = s.home.id;
+      modal("Remove member?",
+        `<p class="info">Remove the Drive permission for <strong>${esc(person.email || person.name)}</strong>? Previously downloaded copies and access through other groups may remain.</p>` +
+        form("", "Remove access"), async () => {
+          await s.ledger.removeMember(home, person.id);
+          close();
+          await fetchMembers();
+          notify("Drive permission removed.");
+        });
+    } else if (d.page) navigate(d.page);
     else if (d.cat || d.person) {
       s.filters = {
         ...cleanFilters(),
@@ -946,16 +976,21 @@ window.addEventListener("popstate", () =>
 );
 window.addEventListener("online", () => scheduleSync(0));
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && s.ledger) {
+  if (!document.hidden && !checkExpiry() && s.ledger) {
     readHead().catch(showError);
     scheduleSync(100);
   }
 });
 channel?.addEventListener("message", (e) => {
+  if (e.data.signout && e.data.signout === s.profile?.id) {
+    void lockAccount("Signed out in another tab.");
+    return;
+  }
   if (e.data.home === s.home?.id && e.data.account === s.profile?.id)
     readHead().catch(showError);
 });
 setInterval(() => {
+  if (checkExpiry()) return;
   if (
     !document.hidden &&
     navigator.onLine &&
@@ -966,7 +1001,8 @@ setInterval(() => {
 }, 20000);
 async function boot() {
   s.page = safePage(location.hash.slice(1));
-  await loadAccount(s.profile);
+  localStorage.removeItem(prefix + "profile");
+  await loadAccount(null);
   if (GOOGLE_CLIENT_ID) prepareGoogle(GOOGLE_CLIENT_ID).catch(() => {});
   if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => {});

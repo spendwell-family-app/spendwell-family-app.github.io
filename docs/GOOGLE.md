@@ -2,6 +2,14 @@
 
 Each household has one ledger in the creator's Google Drive. Family members use their own Google accounts to read and edit that ledger. Their browsers cache a copy locally for fast access. The Drive file counts toward the owner's available storage. Personal Google accounts generally include 15 GB shared across Drive, Gmail and Photos. [Google storage details](https://support.google.com/drive/answer/6374270)
 
+## Family use with personal accounts
+
+Choose **External** and **In production** under **Google Auth Platform → Audience**. Google allows [limited audiences of fewer than 100 users](https://support.google.com/cloud/answer/13464323) to operate without completing verification. An unverified app warning may appear. Personal mode only accepts the creator. Testing requires adding every account as a test user and renewing Drive consent every seven days. A managed school or work account can still be blocked by its administrator.
+
+One family member owns the Sheet in their ordinary Google Drive. Keep **General access → Restricted** in the file’s Share dialog. Share the app URL freely, then grant each household member direct access through **Members → Invite member**. Use **Members → Remove** to remove a direct permission. Review group, folder and link grants in Drive separately.
+
+The app requires a fresh online access check at startup. Sign-out locks other open tabs for the same account. A dropped connection during an active session allows queued edits. An expired session, a denied sync or a reload requires signing in again. Clear browser storage after sync if leaving a device. Anyone with access to the browser profile can inspect the local database. Only host trusted projects on the same GitHub Pages origin.
+
 ## Configure a deployment
 
 1. Create a project in Google Cloud Console. Enable **Google Drive API**, **Google Sheets API** and **Google Picker API**. Drive manages ownership and permissions. Sheets stores the transactions, and Picker lets an invited member open a household. [Enable Workspace APIs](https://developers.google.com/workspace/guides/enable-apis)

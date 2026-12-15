@@ -35,13 +35,13 @@ The Google guide includes authorized origins, consent settings, test users, API 
 - **Log transactions.** Tap **Add**, choose Expense or Income, enter the amount and description, and save. The form remembers the last expense category. Selecting a previously used description suggests its category. Open a transaction to edit, duplicate, or delete it.
 - **Review spending.** Switch months, group spending by category or household member, tap a donut segment to inspect its transactions, compare daily and weekly trends, or filter transactions by description, type, member and category. Export the filtered results to CSV.
 - **Set limits.** Add monthly spending limits by category. The bell shows categories at or above 80% of budget.
-- **Use it on a phone.** Add the site to the home screen from the browser menu. After the first online visit, its cached interface and local ledger work offline. Google sign-in, household creation, invitations and cloud sync require a connection.
+- **Use it on a phone.** Add the site to the home screen from the browser menu. Opening the app requires an online Google sign-in and Drive check. During an active session you can keep recording edits through a connection interruption. Google sign-in, household creation, invitations and cloud sync require a connection.
 
 ## Storage and synchronization
 
 Each household uses one owner-held Google Sheet, shared with invited Google accounts. Each edit commits to IndexedDB first. The app appends compact change batches, compresses batches when beneficial, and pulls only new rows after the initial download. An open, connected tab syncs after edits, on return to the app, and about every 20 seconds. Duplicate events are idempotent. Concurrent edits to different transactions survive, and the most recent logical edit wins when devices change the same record.
 
-The app sets no daily or lifetime transaction cap. Google's available account storage, Sheets file limits and API quotas still apply. Google's free storage is shared with other Google services. Use Drive's sharing controls to revoke access. Changes awaiting upload live in the device cache until sync succeeds. [Google storage](https://support.google.com/googleone/answer/9312312) · [Sheets limits](https://support.google.com/drive/answer/37603)
+The app sets no daily or lifetime transaction cap. Google's available account storage, Sheets file limits and API quotas still apply. Google's free storage is shared with other Google services. Use Members → Remove to revoke a direct permission. Check Drive for group or link sharing. Keep general access Restricted. Changes awaiting upload live in the device cache until sync succeeds. [Google storage](https://support.google.com/googleone/answer/9312312) · [Sheets limits](https://support.google.com/drive/answer/37603)
 
 ## Verify
 

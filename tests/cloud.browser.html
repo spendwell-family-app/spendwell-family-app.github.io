@@ -124,8 +124,10 @@
       await b.ledger.put("tx", "queue", { amount: 100 }, first);
       googleMock.denyAccess(true);
       await assert.rejects(b.ledger.sync(first), /Access revoked/);
-      assert.equal(await b.ledger.pending(first), 1);
+      await assert.rejects(b.ledger.all(first), /confirm household/);
       googleMock.denyAccess(false);
+      await b.ledger.listHouseholds();
+      assert.equal(await b.ledger.pending(first), 1);
       await b.ledger.sync(first);
       await a.ledger.sync(first);
       assert.equal(
@@ -192,6 +194,13 @@
       );
       await assert.rejects(b.api.openLedger(), /Sign in with Google/);
       await assert.rejects(b.api.openLedger("local"), /Sign in with Google/);
+      await assert.rejects(b.api.openLedger("alice"), /Reconnect/);
+      await assert.rejects(b.ledger.removeMember(first, "alice"), /owner/);
+      await a.ledger.removeMember(first, "bob");
+      assert.equal((await b.ledger.listHouseholds()).length, 0);
+      await assert.rejects(b.ledger.all(first), /confirm household/);
+      await assert.rejects(b.ledger.put("tx", "denied", {}, first), /confirm household/);
+      assert.equal((await a.ledger.members(first)).length, 1);
       b.api.signOutGoogle();
       assert.throws(() => b.ledger.sync(first), /Reconnect/);
     }

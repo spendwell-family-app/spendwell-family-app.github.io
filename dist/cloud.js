@@ -59,7 +59,7 @@ export async function signInGoogle(clientId) {
     const client = google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPES,
-      include_granted_scopes: true,
+      include_granted_scopes: false,
       error_callback: () =>
         reject(new Error("Google sign-in closed. You can try again.")),
       callback: async (response) => {
@@ -86,12 +86,13 @@ export async function signInGoogle(clientId) {
             throw new Error(
               "Google could not verify this account. Reconnect to try again.",
             );
-          const { sub, name, email, picture } = await reply.json();
-          if (!sub || !email || version !== loginVersion)
+          const { sub, name, email, email_verified, picture } = await reply.json();
+          if (!sub || !email || email_verified !== true || version !== loginVersion)
             throw new Error("Sign-in expired. Please reconnect.");
           const profile = { id: sub, name: name || email, email, picture };
           session = {
             profile,
+            grants: new Set(),
             token: response.access_token,
             expires: Date.now() + Number(response.expires_in) * 1000,
           };
@@ -407,46 +408,38 @@ async function remember(db, home) {
   return home;
 }
 async function listHomes(db, account) {
-  // Read from the account cache offline. On first use the directory comes from per-file Drive grants.
-  if (session?.profile.id === account && navigator.onLine !== false) {
-    try {
-      let page = "";
-      do {
-        const params = {
-          q:
-            "trashed=false and appProperties has { key='format' and value='" +
-            FORMAT +
-            "' }",
-          fields:
-            "nextPageToken,files(id,name,owners(me),capabilities(canEdit),appProperties)",
-          pageSize: "1000",
-        };
-        if (page) params.pageToken = page;
-        const files = await (
-          await request(account, query(DRIVE + "/files", params))
-        ).json();
-        await run(db, ["homes"], "readwrite", (s) => {
-          for (const file of files.files || []) {
-            const { ownerId, currency } = file.appProperties;
-            s.homes.put({
-              id: file.id,
-              name: file.name.replace(/^Spendwell · /, ""),
-              ownerId,
-              currency,
-              role: roleOf(file),
-            });
-          }
-        });
-        page = files.nextPageToken;
-      } while (page);
-    } catch (error) {
-      const cached = await run(db, ["homes"], "readonly", (s) =>
-        result(s.homes.count()),
-      );
-      if (!cached) throw error;
+  // Only a complete Drive response can authorize opening a cached ledger.
+  // Keep pending writes intact if access is restored later.
+  const current = requireSession(account);
+  const homes = [];
+  let page = "";
+  do {
+    const params = {
+      q: "trashed=false and appProperties has { key='format' and value='" + FORMAT + "' }",
+      fields: "incompleteSearch,nextPageToken,files(id,name,owners(me),capabilities(canEdit),appProperties)",
+      pageSize: "1000",
+    };
+    if (page) params.pageToken = page;
+    const files = await (
+      await request(account, query(DRIVE + "/files", params))
+    ).json();
+    if (files.incompleteSearch) throw Error("Drive search incomplete. Please reconnect.");
+    for (const file of files.files || []) {
+      const { ownerId, currency } = file.appProperties;
+      homes.push({
+        id: file.id,
+        name: file.name.replace(/^Spendwell · /, ""),
+        ownerId, currency, role: roleOf(file),
+      });
     }
-  }
-  return run(db, ["homes"], "readonly", (s) => result(s.homes.getAll()));
+    page = files.nextPageToken;
+  } while (page);
+  await run(db, ["homes"], "readwrite", (s) => {
+    for (const home of homes) s.homes.put(home);
+  });
+  if (current !== session) throw Error("Account changed. Sync stopped.");
+  current.grants = new Set(homes.map((home) => home.id));
+  return homes;
 }
 
 async function createHome(db, account, name, currency) {
@@ -475,6 +468,7 @@ async function createHome(db, account, name, currency) {
     role: "owner",
   });
   await initializeSheet(account, home);
+  requireSession(account).grants.add(home.id);
   return home.id;
 }
 
@@ -707,33 +701,42 @@ async function push(db, account, home) {
 export async function openLedger(account) {
   if (!validString(account) || account === "local")
     throw new Error("Sign in with Google to open a ledger.");
+  const current = requireSession(account);
+  function check(id) {
+    if (requireSession(account) !== current || !current.grants.has(id))
+      throw Error("Reconnect to confirm household access.");
+    return id;
+  }
   const db = await database(account);
   return {
     createHousehold: (name, currency) =>
       createHome(db, account, name, currency),
     listHouseholds: () => listHomes(db, account),
-    all: (household) => {
+    all: async (household) => {
+      check(household);
       if (!validString(household)) throw new Error("Choose a household.");
       return run(db, ["heads"], "readonly", (s) =>
         result(s.heads.index("household").getAll(household)),
       );
     },
     put: async (kind, key, value, household) =>
-      (await writeEvents(db, household, [{ kind, key, value }]))[0],
-    putMany: (changes, household) => writeEvents(db, household, changes),
+      (await writeEvents(db, check(household), [{ kind, key, value }]))[0],
+    putMany: (changes, household) => writeEvents(db, check(household), changes),
     pending: (household) => {
+      check(household);
       if (!validString(household)) throw new Error("Choose a household.");
       return run(db, ["outbox"], "readonly", (s) =>
         result(s.outbox.index("household").count(household)),
       );
     },
     members: async (id) => {
+      check(id);
       const people = [];
       let page = "";
       do {
         const params = {
           fields:
-            "nextPageToken,permissions(type,displayName,emailAddress,role,deleted)",
+            "nextPageToken,permissions(id,type,displayName,emailAddress,role,deleted)",
           pageSize: "100",
         };
         if (page) params.pageToken = page;
@@ -752,6 +755,7 @@ export async function openLedger(account) {
             ["user", "group"].includes(permission.type)
           )
             people.push({
+              id: permission.id,
               name:
                 permission.displayName ||
                 permission.emailAddress ||
@@ -773,7 +777,15 @@ export async function openLedger(account) {
           a.name.localeCompare(b.name),
       );
     },
+    removeMember: async (id, permissionId) => {
+      const home = await getHome(db, check(id));
+      if (home?.role !== "owner" || !validString(permissionId))
+        throw Error("Only the household owner can remove members.");
+      await request(account, DRIVE + "/files/" + encodeURIComponent(id) +
+        "/permissions/" + encodeURIComponent(permissionId), { method: "DELETE" });
+    },
     invite: async (id, email) => {
+      check(id);
       const home = await getHome(db, id);
       if (home?.role !== "owner")
         throw new Error("Ask the household owner to invite members.");
@@ -814,10 +826,11 @@ export async function openLedger(account) {
         role: roleOf(file),
       });
       await withLock(account, id, () => pull(db, account, home));
+      current.grants.add(id);
       return home;
     },
     sync: (household) => {
-      requireSession(account);
+      check(household);
       if (!validString(household))
         throw new Error("Choose a household to sync.");
       const key = account + ":" + household;
@@ -828,6 +841,9 @@ export async function openLedger(account) {
           const downloaded = await pull(db, account, home);
           const uploaded = await push(db, account, home);
           return { uploaded, downloaded };
+        }).catch((error) => {
+          if ([403, 404].includes(error.status)) current.grants.delete(household);
+          throw error;
         }).finally(() => syncs.delete(key));
         syncs.set(key, task);
       }

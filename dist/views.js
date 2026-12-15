@@ -80,7 +80,7 @@ export function welcome() {
       <h1>Household finances, together.</h1>
       <p>Track spending, set monthly budgets, and share a household ledger with the people you live with.</p>
       <button type="button" class="btn google-login" data-act="connect">${googleMark}Sign in with Google</button>
-      <p class="entry-hint">Your ledger is stored in the household owner’s Google Drive. Use your invited Google account to join an existing household.</p>
+      <p class="entry-hint">Use your own Google account. A personal Gmail address works. Only people with access to your household’s Google Sheet can open its finances.</p>
       <a href="./privacy.html">Privacy policy</a>
     </section>
     <div class="entry-art" aria-hidden="true"><img src="./assets/money.svg" alt=""></div>
@@ -244,7 +244,7 @@ function budgets(s, rows, m) {
     .join("")}</div>`;
 }
 function members(s) {
-  return `<section class="panel settings-panel"><h2>${esc(s.home.name)}</h2>${s.peopleError ? `<p class="info">${esc(s.peopleError)}</p>` : ""}${s.people.map((p) => `<div class="person-row"><div>${avatar(p.name, true)}<span><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></span></div><span class="role">${esc(p.role)}</span></div>`).join("")}${s.profile ? button("Refresh members", "refreshMembers", "sync", "mini") : ""}</section>`;
+  return `<section class="panel settings-panel"><h2>${esc(s.home.name)}</h2><p class="info">Share the Spendwell link with invited family members. Each person signs in with their own account.</p>${s.home.role === "owner" ? `<a class="linkbtn" target="_blank" rel="noopener noreferrer" href="https://drive.google.com/open?id=${encodeURIComponent(s.home.id)}">Review sharing in Drive ↗</a>` : ""}${s.peopleError ? `<p class="info">${esc(s.peopleError)}</p>` : ""}${s.people.map((p) => `<div class="person-row"><div>${avatar(p.name, true)}<span><strong>${esc(p.name)}</strong><small>${esc(p.email)}</small></span></div><div><span class="role">${esc(p.role)}</span>${s.home.role === "owner" && p.role !== "owner" && p.id ? `<button class="linkbtn" data-act="removeMember" data-permission="${esc(p.id)}" aria-label="Remove ${esc(p.email || p.name)}">Remove</button>` : ""}</div></div>`).join("")}${s.profile ? button("Refresh members", "refreshMembers", "sync", "mini") : ""}</section>`;
 }
 function settings(s, status) {
   return `<section class="panel settings-panel"><h2>Account & storage</h2><div class="setting-row"><div><strong>${esc(s.profile.email)}</strong><p>Connected household data is cached on this device.</p></div>${button("Sign out", "signout")}</div><div class="setting-row"><div><strong>Google Drive</strong><p>${esc(s.syncError || status)}</p></div>${s.profile ? button(s.connected && !s.syncError ? "Sync now" : "Reconnect", s.connected && !s.syncError ? "sync" : "connect", "sync") : ""}</div></section>
